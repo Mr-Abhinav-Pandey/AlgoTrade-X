@@ -7,6 +7,8 @@
 #include <thread>
 #include <iostream>
 
+using namespace std;
+
 namespace realtime {
 
 namespace beast = boost::beast;
@@ -18,18 +20,18 @@ using json = nlohmann::json;
 
 struct WebSocketBeastClient::Impl {
     WebSocketClientConfig config;
-    std::function<void(const std::string&)> msg_handler;
-    std::atomic<ConnectionState> state{ConnectionState::DISCONNECTED};
+    function<void(const string&)> msg_handler;
+    atomic<ConnectionState> state{ConnectionState::DISCONNECTED};
 
     net::io_context ioc;
     net::ssl::context ctx{net::ssl::context::tlsv12_client};
     std::unique_ptr<websocket::stream<beast::ssl_stream<tcp::socket>>> ws;
-    std::thread ioc_thread;
-    std::thread read_thread;
-    std::mutex mtx; // protects subscriptions and state transitions
-    std::mutex write_mtx; // serializes writes
-    std::vector<std::string> subscriptions;
-    std::atomic<bool> stop_requested{false};
+    thread ioc_thread;
+    thread read_thread;
+    mutex mtx; // protects subscriptions and state transitions
+    mutex write_mtx; // serializes writes
+    vector<string> subscriptions;
+    atomic<bool> stop_requested{false};
 
     Impl() {
         ctx.set_default_verify_paths();
@@ -47,7 +49,7 @@ struct WebSocketBeastClient::Impl {
     void stop() {
         stop_requested = true;
         try {
-            std::lock_guard<std::mutex> lk(mtx);
+            lock_guard<mutex> lk(mtx);
             if (ws && ws->is_open()) {
                 // Close the underlying socket to safely interrupt blocking reads
                 beast::error_code ec;
@@ -65,7 +67,7 @@ struct WebSocketBeastClient::Impl {
 
     void on_read(beast::flat_buffer& buffer) {
         try {
-            std::string msg = beast::buffers_to_string(buffer.data());
+            string msg = beast::buffers_to_string(buffer.data());
             if (msg_handler) msg_handler(msg);
         } catch (...) {}
     }
@@ -83,23 +85,23 @@ void WebSocketBeastClient::connect() {
     impl_->state = ConnectionState::CONNECTING;
 
     // Parse uri e.g. wss://stream.binance.com:9443/ws
-    std::string uri = impl_->config.uri;
+    string uri = impl_->config.uri;
     // Basic parsing
-    const std::string https_prefix = "wss://";
+    const string https_prefix = "wss://";
     if (uri.rfind(https_prefix, 0) != 0) {
         throw std::runtime_error("Only wss:// URIs supported");
     }
-    std::string hostport = uri.substr(https_prefix.size());
-    std::string host = hostport;
-    std::string target = "/";
-    std::string port = "443";
+    string hostport = uri.substr(https_prefix.size());
+    string host = hostport;
+    string target = "/";
+    string port = "443";
     auto pos = hostport.find('/');
-    if (pos != std::string::npos) {
+    if (pos != string::npos) {
         host = hostport.substr(0,pos);
         target = hostport.substr(pos);
     }
     auto colon = host.find(':');
-    if (colon != std::string::npos) {
+    if (colon != string::npos) {
         port = host.substr(colon+1);
         host = host.substr(0,colon);
     }
@@ -132,11 +134,11 @@ void WebSocketBeastClient::connect() {
     impl_->state = ConnectionState::CONNECTED;
 
     // Start ioc thread
-    impl_->ioc_thread = std::thread([this]{ impl_->run_io(); });
+    impl_->ioc_thread = thread([this]{ impl_->run_io(); });
 
     // Start a single dedicated read thread (joinable)
     auto self = impl_.get();
-    impl_->read_thread = std::thread([self](){
+    impl_->read_thread = thread([self](){
         beast::flat_buffer buffer;
         try {
             while (!self->stop_requested.load() && self->ws && self->ws->is_open()) {
@@ -164,15 +166,15 @@ bool WebSocketBeastClient::is_connected() const {
     return impl_->state == ConnectionState::CONNECTED;
 }
 
-void WebSocketBeastClient::send(const std::string& message) {
+void WebSocketBeastClient::send(const string& message) {
     if (!impl_->ws) return;
-    std::lock_guard<std::mutex> lk(impl_->write_mtx);
+    lock_guard<mutex> lk(impl_->write_mtx);
     beast::error_code ec;
     impl_->ws->write(net::buffer(message), ec);
     if (ec && impl_->config.verbose_logging) std::cerr << "[beast write ec] " << ec.message() << "\n";
 }
 
-void WebSocketBeastClient::subscribe(const std::string& stream) {
+void WebSocketBeastClient::subscribe(const string& stream) {
     // Binance websocket uses JSON subscribe messages for combined streams when using websocket API
     // For simplicity, send a subscribe JSON via send(). Upstream may call subscribe multiple times.
     impl_->subscriptions.push_back(stream);
@@ -183,7 +185,7 @@ void WebSocketBeastClient::subscribe(const std::string& stream) {
     send(j.dump());
 }
 
-void WebSocketBeastClient::set_message_handler(std::function<void(const std::string&)> handler) {
+void WebSocketBeastClient::set_message_handler(function<void(const string&)> handler) {
     impl_->msg_handler = std::move(handler);
 }
 

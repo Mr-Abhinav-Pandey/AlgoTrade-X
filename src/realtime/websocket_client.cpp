@@ -10,24 +10,26 @@
 #include <iostream>
 #include <sstream>
 
+using namespace std;
+
 namespace realtime {
 
 struct BinanceWebSocketClient::Impl {
     WebSocketClientConfig config;
-    std::function<void(const std::string&)> msg_handler;
-    std::atomic<ConnectionState> state{ConnectionState::DISCONNECTED};
-    std::thread worker;
-    std::mutex mtx;
-    std::condition_variable cv;
-    std::atomic<bool> stop_flag{false};
-    std::vector<std::string> subscriptions;
+    function<void(const string&)> msg_handler;
+    atomic<ConnectionState> state{ConnectionState::DISCONNECTED};
+    thread worker;
+    mutex mtx;
+    condition_variable cv;
+    atomic<bool> stop_flag{false};
+    vector<string> subscriptions;
 
     Impl() {}
     ~Impl() { stop(); }
 
     void start_worker() {
         stop_flag = false;
-        worker = std::thread([this]{ run_loop(); });
+        worker = thread([this]{ run_loop(); });
     }
 
     void stop() {
@@ -60,7 +62,7 @@ struct BinanceWebSocketClient::Impl {
                     }
                 }
                 // Wait or early exit
-                std::unique_lock<std::mutex> lk(mtx);
+                unique_lock<mutex> lk(mtx);
                 cv.wait_for(lk, std::chrono::milliseconds(1000));
             }
 
@@ -103,16 +105,16 @@ bool BinanceWebSocketClient::is_connected() const {
     return impl_->state == ConnectionState::CONNECTED;
 }
 
-void BinanceWebSocketClient::send(const std::string& message) {
+void BinanceWebSocketClient::send(const string& message) {
     if (impl_->config.verbose_logging) std::cerr << "[ws send] " << message << "\n";
 }
 
-void BinanceWebSocketClient::subscribe(const std::string& stream) {
+void BinanceWebSocketClient::subscribe(const string& stream) {
     impl_->subscriptions.push_back(stream);
     if (impl_->config.verbose_logging) std::cerr << "[ws] subscribed to " << stream << "\n";
 }
 
-void BinanceWebSocketClient::set_message_handler(std::function<void(const std::string&)> handler) {
+void BinanceWebSocketClient::set_message_handler(function<void(const string&)> handler) {
     impl_->msg_handler = std::move(handler);
 }
 

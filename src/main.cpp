@@ -454,8 +454,8 @@ int main() {
 
 #ifdef BUILD_WITH_BOOST_BEAST
     {
-        std::mutex mtx;
-        std::condition_variable cv;
+        mutex mtx;
+        condition_variable cv;
         int message_count = 0;
         realtime::BinanceStreamParser parser;
         realtime::WebSocketBeastClient client;
@@ -465,7 +465,7 @@ int main() {
         ws_config.verify_peer = false;
 
         client.configure(ws_config);
-        client.set_message_handler([&](const std::string& raw_message) {
+        client.set_message_handler([&](const string& raw_message) {
             static int raw_received = 0;
             if (raw_received < 3) {
                 cout << "[RAW " << (raw_received + 1) << "] " << raw_message << "\n";
@@ -480,7 +480,7 @@ int main() {
                      << " ask=" << event.ticker.ask_price
                      << " time=" << event.ticker.event_time << "\n";
                 {
-                    std::lock_guard<std::mutex> lock(mtx);
+                    lock_guard<mutex> lock(mtx);
                     ++message_count;
                 }
                 cv.notify_one();
@@ -500,7 +500,7 @@ int main() {
         }
 
         {
-            std::unique_lock<std::mutex> lock(mtx);
+            unique_lock<mutex> lock(mtx);
             if (!cv.wait_for(lock, std::chrono::seconds(20), [&]{ return message_count >= 10; })) {
                 cout << "[WS] timed out waiting for messages (" << message_count << ")\n";
             }

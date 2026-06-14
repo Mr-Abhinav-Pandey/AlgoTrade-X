@@ -1,8 +1,8 @@
 #ifndef REALTIME_WEBSOCKET_UPDATE_H
 #define REALTIME_WEBSOCKET_UPDATE_H
 
-#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace realtime {
@@ -20,14 +20,14 @@ struct RawTickerUpdate {
     double last_price = 0.0;
     double bid_price = 0.0;
     double ask_price = 0.0;
-    int64_t event_time = 0;
+    long long event_time = 0;
 };
 
 struct RawDepthUpdate {
     std::string stream;
     std::string symbol;
-    int64_t event_time = 0;
-    int64_t update_id = 0;
+    long long event_time = 0;
+    long long update_id = 0;
     std::vector<std::pair<double, double>> bids;
     std::vector<std::pair<double, double>> asks;
 };

@@ -1,11 +1,13 @@
 #include "binance_stream_parser.h"
 #include <nlohmann/json.hpp>
 
+using namespace std;
+
 namespace realtime {
 
 using json = nlohmann::json;
 
-BinanceStreamEvent BinanceStreamParser::parse(const std::string& raw_message) const {
+BinanceStreamEvent BinanceStreamParser::parse(const string& raw_message) const {
     BinanceStreamEvent out;
     if (raw_message.empty()) {
         out.debug_message = "empty message";
@@ -19,16 +21,16 @@ BinanceStreamEvent BinanceStreamParser::parse(const std::string& raw_message) co
             return out;
         }
 
-        std::string outer_stream;
+        string outer_stream;
         if (doc.contains("stream") && doc["stream"].is_string()) {
-            outer_stream = doc["stream"].get<std::string>();
+            outer_stream = doc["stream"].get<string>();
         }
         if (doc.contains("data") && doc["data"].is_object()) {
             doc = doc["data"];
         }
 
         if (doc.contains("e") && doc["e"].is_string()) {
-            std::string event = doc["e"].get<std::string>();
+            string event = doc["e"].get<string>();
             if (event == "bookTicker" || event == "24hrTicker") {
                 out.type = BinanceUpdateType::TICKER;
                 out.ticker.stream = doc.value("s", outer_stream);
@@ -39,52 +41,52 @@ BinanceStreamEvent BinanceStreamParser::parse(const std::string& raw_message) co
                     if (v.is_number()) return v.get<double>();
                     if (v.is_string()) {
                         try {
-                            return std::stod(v.get<std::string>());
+                            return stod(v.get<string>());
                         } catch (...) {
                             return 0.0;
                         }
                     }
                     return 0.0;
                 };
-                auto get_int64 = [&](const char* key) -> int64_t {
-                    if (!doc.contains(key)) return int64_t(0);
+                auto get_long_long = [&](const char* key) -> long long {
+                    if (!doc.contains(key)) return 0LL;
                     const auto& v = doc[key];
-                    if (v.is_number_integer()) return v.get<int64_t>();
-                    if (v.is_number()) return static_cast<int64_t>(v.get<double>());
+                    if (v.is_number_integer()) return v.get<long long>();
+                    if (v.is_number()) return static_cast<long long>(v.get<double>());
                     if (v.is_string()) {
                         try {
-                            return std::stoll(v.get<std::string>());
+                            return stoll(v.get<string>());
                         } catch (...) {
-                            return int64_t(0);
+                            return 0LL;
                         }
                     }
-                    return int64_t(0);
+                    return 0LL;
                 };
 
                 out.ticker.bid_price = get_double("b");
                 out.ticker.ask_price = get_double("a");
                 out.ticker.last_price = get_double("c");
-                out.ticker.event_time = get_int64("E");
+                out.ticker.event_time = get_long_long("E");
                 return out;
             }
             if (event == "depthUpdate") {
                 out.type = BinanceUpdateType::DEPTH;
                 out.depth.stream = doc.value("s", outer_stream);
                 out.depth.symbol = out.depth.stream;
-                out.depth.update_id = doc.value("u", int64_t(0));
-                out.depth.event_time = doc.value("E", int64_t(0));
+                out.depth.update_id = doc.value("u", 0LL);
+                out.depth.event_time = doc.value("E", 0LL);
 
                 if (doc.contains("b")) {
                     for (const auto& entry : doc["b"]) {
                         if (entry.is_array() && entry.size() >= 2) {
-                            out.depth.bids.emplace_back(std::stod(entry[0].get<std::string>()), std::stod(entry[1].get<std::string>()));
+                            out.depth.bids.emplace_back(stod(entry[0].get<string>()), stod(entry[1].get<string>()));
                         }
                     }
                 }
                 if (doc.contains("a")) {
                     for (const auto& entry : doc["a"]) {
                         if (entry.is_array() && entry.size() >= 2) {
-                            out.depth.asks.emplace_back(std::stod(entry[0].get<std::string>()), std::stod(entry[1].get<std::string>()));
+                            out.depth.asks.emplace_back(stod(entry[0].get<string>()), stod(entry[1].get<string>()));
                         }
                     }
                 }
@@ -99,8 +101,8 @@ BinanceStreamEvent BinanceStreamParser::parse(const std::string& raw_message) co
         }
 
         out.debug_message = "unrecognized event type";
-    } catch (const std::exception& ex) {
-        out.debug_message = std::string("JSON parse failed: ") + ex.what();
+    } catch (const exception& ex) {
+        out.debug_message = string("JSON parse failed: ") + ex.what();
     }
     return out;
 }

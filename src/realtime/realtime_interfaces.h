@@ -27,7 +27,7 @@ struct StreamManagerConfig {
 };
 
 struct MarketDataCacheConfig {
-    size_t max_symbols = 128;
+    int max_symbols = 128;
     bool keep_snapshot_history = false;
     int history_depth = 10;
 };

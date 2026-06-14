@@ -1,14 +1,13 @@
 #ifndef MARKET_SNAPSHOT_H
 #define MARKET_SNAPSHOT_H
 
-#include <cstdint>
 #include <utility>
 #include <vector>
 
 // One frozen view of market data for a single live scan.
 // Populated by build_market_snapshot_rest() in main.cpp (REST today).
 struct MarketSnapshot {
-    int64_t assembled_ms = 0;
+    long long assembled_ms = 0;
 
     // Mid tickers (theoretical arbitrage layer).
     double btc_mid = 0;

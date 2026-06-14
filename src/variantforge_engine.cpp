@@ -134,7 +134,7 @@ bool bellman_ford_brute(int V, const vector<Edge>& edges) {
     vector<int> dist(V, 0);
     for (int i = 0; i < V - 1; ++i) {
         bool any = false;
-        for (size_t j = 0; j < edges.size(); ++j) {
+        for (int j = 0; j < (int)edges.size(); ++j) {
             int u = edges[j].u;
             int v = edges[j].v;
             int w = edges[j].w;
@@ -145,7 +145,7 @@ bool bellman_ford_brute(int V, const vector<Edge>& edges) {
         }
         if (!any) break;
     }
-    for (size_t j = 0; j < edges.size(); ++j) {
+    for (int j = 0; j < (int)edges.size(); ++j) {
         if (dist[edges[j].u] + edges[j].w < dist[edges[j].v]) return true;
     }
     return false;
@@ -153,7 +153,7 @@ bool bellman_ford_brute(int V, const vector<Edge>& edges) {
 
 bool spfa(int V, const vector<Edge>& edges) {
     vector<vector<pair<int, int>>> adj(V);
-    for (size_t i = 0; i < edges.size(); ++i) {
+    for (int i = 0; i < (int)edges.size(); ++i) {
         adj[edges[i].u].push_back(make_pair(edges[i].v, edges[i].w));
     }
 
@@ -172,7 +172,7 @@ bool spfa(int V, const vector<Edge>& edges) {
         q.pop();
         inq[u] = false;
 
-        for (size_t i = 0; i < adj[u].size(); ++i) {
+        for (int i = 0; i < (int)adj[u].size(); ++i) {
             int v = adj[u][i].first;
             int w = adj[u][i].second;
             if (dist[u] + w < dist[v]) {
@@ -195,7 +195,7 @@ bool bellman_ford_opt(int V, const vector<Edge>& edges) {
 
     for (int i = 0; i < V - 1; ++i) {
         updated = false;
-        for (size_t j = 0; j < edges.size(); ++j) {
+        for (int j = 0; j < (int)edges.size(); ++j) {
             int u = edges[j].u, v = edges[j].v, w = edges[j].w;
             if (dist[u] + w < dist[v]) {
                 dist[v] = dist[u] + w;
@@ -208,7 +208,7 @@ bool bellman_ford_opt(int V, const vector<Edge>& edges) {
 
     if (!updated) return false;
 
-    for (size_t j = 0; j < edges.size(); ++j) {
+    for (int j = 0; j < (int)edges.size(); ++j) {
         if (dist[edges[j].u] + edges[j].w < dist[edges[j].v]) return true;
     }
     return false;
