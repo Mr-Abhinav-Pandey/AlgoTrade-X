@@ -14,6 +14,7 @@
 #include "variantforge_engine.cpp"
 #ifdef BUILD_WITH_BOOST_BEAST
 #include "realtime/binance_stream_parser.h"
+#include "realtime/market_data_cache.h"
 #include "realtime/websocket_beast_client.h"
 #endif
 using namespace std;
@@ -460,31 +461,48 @@ int main() {
         mutex mtx;
         condition_variable cv;
         int message_count = 0;
+        bool executable_ready_seen = false;
         realtime::BinanceStreamParser parser;
         realtime::WebSocketBeastClient client;
+        auto market_data_cache = make_unique<realtime::MarketDataCache>();
+        market_data_cache->configure(realtime::MarketDataCacheConfig{});
         realtime::WebSocketClientConfig ws_config;
-        ws_config.uri = "wss://stream.binance.com:9443/ws/btcusdt@ticker";
-        ws_config.verbose_logging = true;
+        ws_config.uri = "wss://stream.binance.com:9443/ws";
+        ws_config.verbose_logging = false;
         ws_config.verify_peer = false;
+
+        const vector<string> streams = {
+            "btcusdt@ticker",
+            "ethusdt@ticker",
+            "bnbusdt@ticker",
+            "ethbtc@ticker",
+            "bnbbtc@ticker"
+        };
 
         client.configure(ws_config);
         client.set_message_handler([&](const string& raw_message) {
-            static int raw_received = 0;
-            if (raw_received < 3) {
-                cout << "[RAW " << (raw_received + 1) << "] " << raw_message << "\n";
-            }
-            ++raw_received;
-
             auto event = parser.parse(raw_message);
             if (event.type == realtime::BinanceUpdateType::TICKER) {
-                cout << "[WS] symbol=" << event.ticker.symbol
-                     << " last=" << event.ticker.last_price
-                     << " bid=" << event.ticker.bid_price
-                     << " ask=" << event.ticker.ask_price
-                     << " time=" << event.ticker.event_time << "\n";
+                market_data_cache->update_ticker(event.ticker);
+
+                MarketSnapshot snapshot;
+                if (market_data_cache->get_latest_snapshot(event.ticker.symbol, snapshot)) {
+                    cout << "Generation: " << snapshot.generation
+                         << " | assembled_ms: " << snapshot.assembled_ms
+                         << " | executable_ready: " << (snapshot.executable_ready ? "YES" : "NO") << "\n";
+                    cout << "BTCUSDT " << snapshot.btcusdt_bid << " / " << snapshot.btcusdt_ask << "\n";
+                    cout << "ETHUSDT " << snapshot.ethusdt_bid << " / " << snapshot.ethusdt_ask << "\n";
+                    cout << "BNBUSDT " << snapshot.bnbusdt_bid << " / " << snapshot.bnbusdt_ask << "\n";
+                    cout << "ETHBTC " << snapshot.ethbtc_bid << " / " << snapshot.ethbtc_ask << "\n";
+                    cout << "BNBBTC " << snapshot.bnbbtc_bid << " / " << snapshot.bnbbtc_ask << "\n\n";
+                }
+
                 {
                     lock_guard<mutex> lock(mtx);
                     ++message_count;
+                    if (snapshot.executable_ready) {
+                        executable_ready_seen = true;
+                    }
                 }
                 cv.notify_one();
             } else if (event.type == realtime::BinanceUpdateType::SUBSCRIPTION_RESPONSE) {
@@ -496,7 +514,9 @@ int main() {
 
         try {
             client.connect();
-            client.subscribe("btcusdt@ticker");
+            for (const auto& stream : streams) {
+                client.subscribe(stream);
+            }
         } catch (const std::exception& ex) {
             cout << "[WS] connect failed: " << ex.what() << "\n";
             return 0;
@@ -504,13 +524,17 @@ int main() {
 
         {
             unique_lock<mutex> lock(mtx);
-            if (!cv.wait_for(lock, std::chrono::seconds(20), [&]{ return message_count >= 10; })) {
-                cout << "[WS] timed out waiting for messages (" << message_count << ")\n";
+            if (!cv.wait_for(lock, std::chrono::seconds(30), [&]{ return executable_ready_seen || message_count >= 25; })) {
+                cout << "[WS] timed out waiting for snapshot readiness (" << message_count << " ticker messages)\n";
             }
         }
 
         client.disconnect();
-        cout << "[WS] test complete, received " << message_count << " ticker messages\n";
+        cout << "[WS] monitor complete, received " << message_count << " ticker messages";
+        if (executable_ready_seen) {
+            cout << " and built an executable snapshot";
+        }
+        cout << "\n";
         return 0;
     }
 #endif
