@@ -14,6 +14,7 @@ add_executable(AlgoTradeX
     src/main.cpp
     src/websocket_feed.cpp
     src/realtime/binance_stream_parser.cpp
+    src/realtime/market_data_cache.cpp
     src/realtime/websocket_client.cpp
 )
 

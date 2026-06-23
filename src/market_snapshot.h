@@ -8,6 +8,7 @@
 // Populated by build_market_snapshot_rest() in main.cpp (REST today).
 struct MarketSnapshot {
     long long assembled_ms = 0;
+    unsigned long long generation = 0;
 
     // Mid tickers (theoretical arbitrage layer).
     double btc_mid = 0;

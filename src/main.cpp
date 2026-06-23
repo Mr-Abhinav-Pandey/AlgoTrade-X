@@ -87,7 +87,10 @@ vector<pair<double,double>> parse_orders(const string& json, const string& side)
     size_t arr_end = arr_start;
     for (size_t i = arr_start; i < json.size(); ++i) {
         if (json[i] == '[') depth++;
-        else if (json[i] == ']') { depth--; if (depth == 0) { arr_end = i; break; } }
+        else if (json[i] == ']') { 
+            depth--; 
+            if (depth == 0) { arr_end = i; break; } 
+        }
     }
     string arr = json.substr(arr_start, arr_end - arr_start + 1);
     size_t p = 0;
