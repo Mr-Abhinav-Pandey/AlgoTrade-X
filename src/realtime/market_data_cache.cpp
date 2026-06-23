@@ -39,6 +39,16 @@ void MarketDataCache::configure(const MarketDataCacheConfig& config) {
     config_ = config;
 }
 
+void MarketDataCache::update_ticker(const RawTickerUpdate& update) {
+    unique_lock<shared_mutex> lock(mutex_);
+
+    if (update.symbol.empty()) {
+        return;
+    }
+
+    ticker_updates_[update.symbol] = update;
+}
+
 void MarketDataCache::update_snapshot(const string& symbol, const MarketSnapshot& snapshot) {
     unique_lock<shared_mutex> lock(mutex_);
     (void)symbol;

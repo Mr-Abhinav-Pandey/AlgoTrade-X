@@ -6,6 +6,7 @@
 #include <vector>
 #include "market_snapshot.h"
 #include "connection_state.h"
+#include "websocket_update.h"
 
 namespace realtime {
 
@@ -62,6 +63,7 @@ public:
     virtual ~IMarketDataCache() = default;
 
     virtual void configure(const MarketDataCacheConfig& config) = 0;
+    virtual void update_ticker(const RawTickerUpdate& update) = 0;
     virtual void update_snapshot(const std::string& symbol, const MarketSnapshot& snapshot) = 0;
     virtual bool get_latest_snapshot(const std::string& symbol, MarketSnapshot& out_snapshot) const = 0;
     virtual void clear() = 0;

@@ -15,6 +15,7 @@ public:
     ~MarketDataCache() override = default;
 
     void configure(const MarketDataCacheConfig& config) override;
+    void update_ticker(const RawTickerUpdate& update) override;
     void update_snapshot(const std::string& symbol, const MarketSnapshot& snapshot) override;
     bool get_latest_snapshot(const std::string& symbol, MarketSnapshot& out_snapshot) const override;
     void clear() override;
