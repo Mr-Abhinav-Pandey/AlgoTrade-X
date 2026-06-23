@@ -21,6 +21,8 @@ public:
     void clear() override;
 
 private:
+    void rebuild_snapshot();
+
     mutable std::shared_mutex mutex_;
     MarketSnapshot snapshot_;
     std::unordered_map<std::string, RawTickerUpdate> ticker_updates_;
