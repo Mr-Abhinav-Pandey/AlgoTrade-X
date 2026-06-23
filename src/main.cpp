@@ -461,7 +461,6 @@ int main() {
         mutex mtx;
         condition_variable cv;
         int message_count = 0;
-        bool executable_ready_seen = false;
         realtime::BinanceStreamParser parser;
         realtime::WebSocketBeastClient client;
         auto market_data_cache = make_unique<realtime::MarketDataCache>();
@@ -484,25 +483,9 @@ int main() {
             auto event = parser.parse(raw_message);
             if (event.type == realtime::BinanceUpdateType::TICKER) {
                 market_data_cache->update_ticker(event.ticker);
-
-                MarketSnapshot snapshot;
-                if (market_data_cache->get_latest_snapshot(event.ticker.symbol, snapshot)) {
-                    cout << "Generation: " << snapshot.generation
-                         << " | assembled_ms: " << snapshot.assembled_ms
-                         << " | executable_ready: " << (snapshot.executable_ready ? "YES" : "NO") << "\n";
-                    cout << "BTCUSDT " << snapshot.btcusdt_bid << " / " << snapshot.btcusdt_ask << "\n";
-                    cout << "ETHUSDT " << snapshot.ethusdt_bid << " / " << snapshot.ethusdt_ask << "\n";
-                    cout << "BNBUSDT " << snapshot.bnbusdt_bid << " / " << snapshot.bnbusdt_ask << "\n";
-                    cout << "ETHBTC " << snapshot.ethbtc_bid << " / " << snapshot.ethbtc_ask << "\n";
-                    cout << "BNBBTC " << snapshot.bnbbtc_bid << " / " << snapshot.bnbbtc_ask << "\n\n";
-                }
-
                 {
                     lock_guard<mutex> lock(mtx);
                     ++message_count;
-                    if (snapshot.executable_ready) {
-                        executable_ready_seen = true;
-                    }
                 }
                 cv.notify_one();
             } else if (event.type == realtime::BinanceUpdateType::SUBSCRIPTION_RESPONSE) {
@@ -522,20 +505,42 @@ int main() {
             return 0;
         }
 
-        {
-            unique_lock<mutex> lock(mtx);
-            if (!cv.wait_for(lock, std::chrono::seconds(30), [&]{ return executable_ready_seen || message_count >= 25; })) {
-                cout << "[WS] timed out waiting for snapshot readiness (" << message_count << " ticker messages)\n";
-            }
-        }
+        cout << "\n=== ARBITRAGEX LIVE MONITOR STARTED ===\n";
+        cout << "Press Ctrl+C to stop.\n\n";
+        cout.flush();
 
-        client.disconnect();
-        cout << "[WS] monitor complete, received " << message_count << " ticker messages";
-        if (executable_ready_seen) {
-            cout << " and built an executable snapshot";
+        int cycle = 1;
+        unsigned long long last_processed_generation = 0;
+        while (true) {
+            {
+                unique_lock<mutex> lock(mtx);
+                cv.wait_for(lock, std::chrono::seconds(1), [&]{ return message_count > 0; });
+            }
+
+            MarketSnapshot snap;
+            if (!market_data_cache->get_latest_snapshot("", snap)) {
+                cout << "Waiting for complete market snapshot...\n\n";
+                cout.flush();
+                continue;
+            }
+
+            if (snap.generation == last_processed_generation) {
+                continue;
+            }
+            last_processed_generation = snap.generation;
+
+            cout << "Generation: " << snap.generation
+                 << " | assembled_ms: " << snap.assembled_ms
+                 << " | executable_ready: " << (snap.executable_ready ? "YES" : "NO") << "\n";
+
+            if (!snap.executable_ready) {
+                cout << "Waiting for complete market snapshot...\n\n";
+                cout.flush();
+                continue;
+            }
+
+            run_live_scan(cycle++, snap);
         }
-        cout << "\n";
-        return 0;
     }
 #endif
 
