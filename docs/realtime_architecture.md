@@ -1,22 +1,169 @@
 # Realtime Streaming Architecture
 
-## Overview
+Build live MarketSnapshots from Binance market data while keeping networking completely independent from the trading engine.
 
-This document describes the planned realtime market data architecture for AlgoTradeX. The goal is to separate realtime market feed handling from the arbitrage engine, while preserving the existing REST pipeline.
+## Big Picture
 
-## Core components
+```text
+Binance WebSocket
+  │
+  ▼
+WebSocketBeastClient
+  │
+  ▼
+BinanceStreamParser
+  │
+  ▼
+RawTickerUpdate
+  │
+  ▼
+MarketDataCache
+  │
+  ▼
+MarketSnapshot
+  │
+  ▼
+DecisionEngine
+  │
+  ▼
+Bellman-Ford
+Fenwick Tree
+Dynamic Programming
+```
 
-- `IWebSocketClient`
-  - Abstract interface for a websocket transport layer.
-  - Responsible for connection lifecycle, message send/receive, and reconnect triggers.
+```text
+REST API
+  │
+  ▼
+MarketSnapshot
+```
 
-- `IStreamManager`
-  - Abstract interface for stream orchestration.
-  - Responsible for subscribing to Binance streams, managing symbol lists, and delivering raw event payloads.
+BOTH paths produce `MarketSnapshot`.
 
-- `IMarketDataCache`
-  - Abstract interface for realtime state storage.
-  - Responsible for thread-safe symbol snapshot updates and retrieval.
+## Responsibilities
+
+### IWebSocketClient
+
+Input:
+
+Binance websocket messages
+
+Output:
+
+Raw websocket payloads and connection state
+
+Responsible for:
+
+- connect
+- disconnect
+- subscribe
+- read loop
+- reconnect support
+
+Knows NOTHING about:
+
+- algorithms
+- MarketSnapshot construction
+- trading logic
+
+### BinanceStreamParser
+
+Input:
+
+Raw Binance websocket payloads
+
+Output:
+
+`RawTickerUpdate` and depth events
+
+Responsible for:
+
+- parsing `24hrTicker`
+- parsing `bookTicker`
+- parsing `depthUpdate`
+- producing `RawTickerUpdate`
+
+Knows NOTHING about:
+
+- sockets
+- cache state
+- algorithms
+
+### MarketDataCache
+
+Input:
+
+`RawTickerUpdate` and snapshot updates
+
+Output:
+
+Latest `MarketSnapshot`
+
+Responsible for:
+
+- thread-safe ticker storage
+- snapshot rebuilding
+- generation tracking
+- computing `executable_ready`
+
+Knows NOTHING about:
+
+- websocket transport
+- parser internals
+- algorithm selection
+
+### MarketSnapshot
+
+Input:
+
+Completed market state from cache or REST
+
+Output:
+
+Immutable snapshot for analysis
+
+Responsible for:
+
+- holding prices
+- holding bid/ask data
+- holding `generation`
+- holding `assembled_ms`
+
+Knows NOTHING about:
+
+- websocket transport
+- cache mutation
+- algorithm choice
+
+### DecisionEngine
+
+Input:
+
+`MarketSnapshot`
+
+Output:
+
+Selected algorithm path
+
+Responsible for:
+
+- algorithm selection
+- workload profiling
+- choosing Bellman-Ford, Fenwick Tree, or Dynamic Programming
+
+Knows NOTHING about:
+
+- websocket code
+- parser code
+- cache internals
+
+## Data Ownership
+
+| Component | Owns | Does NOT Own |
+|---|---|---|
+| Parser | RawTickerUpdate | Snapshots |
+| Cache | Latest ticker state | Algorithms |
+| DecisionEngine | Algorithm selection | WebSocket |
 
 ## Configuration
 
@@ -27,7 +174,7 @@ This document describes the planned realtime market data architecture for AlgoTr
 
 - `StreamManagerConfig`
   - `symbols` - subscribed market symbols.
-  - `depth` - optional orderbook depth for incoming stream processing.
+  - `depth` - optional orderbook depth for stream handling.
   - `update_interval_ms` - processing cadence.
 
 - `MarketDataCacheConfig`
@@ -39,16 +186,100 @@ This document describes the planned realtime market data architecture for AlgoTr
   - Aggregates websocket, stream, and cache settings.
   - Includes `enable_realtime_mode`, `scan_interval_ms`, `venue_name`, `app_name`.
 
-## Planned data flow
+## Threading Model
 
-1. `IWebSocketClient` opens a Binance websocket connection.
-2. `IStreamManager` subscribes to market channels and parses raw updates.
-3. Parsed market events are forwarded into `IMarketDataCache`.
-4. Algorithm engine consumes the latest `MarketSnapshot` from the cache.
+```text
+WebSocket Thread
+  │
+  ▼
+Parser
+  │
+  ▼
+update_ticker()
+  │
+  ▼
+MarketDataCache
+  │
+  ▼
+shared_mutex
+  │
+  ▼
+Readers
+```
 
-## Phase 1 architecture decision
+- one writer
+- multiple readers
+- `shared_mutex`
+- complete snapshots only
+- generation counter
 
-- Keep the current REST live scanning path intact.
-- Introduce abstract interfaces first to avoid coupling the core engine to any specific websocket library.
-- Use configuration objects to centralize realtime parameters and support runtime mode switching.
-- Defer implementation details (networking, concurrency, parsing) to later commits.
+## Why this design?
+
+```text
+BAD
+
+Algorithms
+   ▲
+   │
+WebSocket
+
+GOOD
+
+Algorithms
+   ▲
+   │
+MarketSnapshot
+   ▲
+   │
+MarketDataCache
+   ▲
+   │
+Parser
+   ▲
+   │
+WebSocket
+```
+
+This layering keeps networking, state management, and algorithm selection independent while preserving REST fallback through the same `MarketSnapshot` boundary.
+
+## Current Status
+
+- Implemented
+  - [x] WebSocket client
+  - [x] Parser
+  - [x] Cache
+  - [x] Snapshot rebuilding
+  - [x] Generation tracking
+  - [x] Live monitoring
+  - [x] DecisionEngine
+
+- Missing
+  - [ ] Full OrderBook
+  - [ ] Paper Trading
+  - [ ] Risk Manager
+  - [ ] Execution Engine
+  - [ ] Backtesting
+
+## Future Evolution
+
+```text
+Ticker Updates
+  │
+  ▼
+Depth Cache
+  │
+  ▼
+OrderBook
+  │
+  ▼
+Risk Manager
+  │
+  ▼
+Paper Trading
+  │
+  ▼
+Execution Engine
+  │
+  ▼
+Backtesting
+```
