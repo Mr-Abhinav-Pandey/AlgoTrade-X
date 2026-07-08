@@ -16,6 +16,7 @@
 #include "realtime/binance_stream_parser.h"
 #include "realtime/market_data_cache.h"
 #include "realtime/websocket_beast_client.h"
+#include "../include/events/market_data_publisher.h"
 #endif
 using namespace std;
 
@@ -461,6 +462,8 @@ int main() {
         mutex mtx;
         condition_variable cv;
         int message_count = 0;
+        events::EventBus event_bus;
+        events::MarketDataPublisher market_data_publisher(event_bus);
         realtime::BinanceStreamParser parser;
         realtime::WebSocketBeastClient client;
         auto market_data_cache = make_unique<realtime::MarketDataCache>();
@@ -482,6 +485,16 @@ int main() {
         client.set_message_handler([&](const string& raw_message) {
             auto event = parser.parse(raw_message);
             if (event.type == realtime::BinanceUpdateType::TICKER) {
+                events::MarketDataUpdate market_update{};
+                market_update.venue = "binance";
+                market_update.symbol = event.ticker.symbol;
+                market_update.update_type = events::MarketDataUpdateType::Ticker;
+                market_update.exchange_timestamp_ms = event.ticker.event_time;
+                market_update.last_price = event.ticker.last_price;
+                market_update.best_bid = event.ticker.bid_price;
+                market_update.best_ask = event.ticker.ask_price;
+                market_data_publisher.publish(market_update);
+
                 market_data_cache->update_ticker(event.ticker);
                 {
                     lock_guard<mutex> lock(mtx);
