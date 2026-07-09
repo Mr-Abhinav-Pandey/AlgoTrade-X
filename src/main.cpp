@@ -468,6 +468,20 @@ int main() {
         realtime::WebSocketBeastClient client;
         auto market_data_cache = make_unique<realtime::MarketDataCache>();
         market_data_cache->configure(realtime::MarketDataCacheConfig{});
+
+        auto subscription = event_bus.subscribe<events::MarketDataEvent>([&](const events::MarketDataEvent& event) {
+            if (event.payload.update_type == events::MarketDataUpdateType::Ticker) {
+                realtime::RawTickerUpdate ticker_update;
+                ticker_update.symbol = event.payload.symbol;
+                ticker_update.last_price = event.payload.last_price;
+                ticker_update.bid_price = event.payload.best_bid;
+                ticker_update.ask_price = event.payload.best_ask;
+                ticker_update.event_time = event.payload.exchange_timestamp_ms;
+                ticker_update.stream = event.payload.symbol;
+                market_data_cache->update_ticker(ticker_update);
+            }
+        });
+
         realtime::WebSocketClientConfig ws_config;
         ws_config.uri = "wss://stream.binance.com:9443/ws";
         ws_config.verbose_logging = false;
@@ -495,7 +509,6 @@ int main() {
                 market_update.best_ask = event.ticker.ask_price;
                 market_data_publisher.publish(market_update);
 
-                market_data_cache->update_ticker(event.ticker);
                 {
                     lock_guard<mutex> lock(mtx);
                     ++message_count;
