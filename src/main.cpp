@@ -16,6 +16,7 @@
 #include "realtime/binance_stream_parser.h"
 #include "realtime/market_data_cache.h"
 #include "realtime/websocket_beast_client.h"
+#include "realtime/market_data_adapter.h"
 #include "../include/events/market_data_publisher.h"
 #endif
 using namespace std;
@@ -471,14 +472,9 @@ int main() {
 
         auto subscription = event_bus.subscribe<events::MarketDataEvent>([&](const events::MarketDataEvent& event) {
             if (event.payload.update_type == events::MarketDataUpdateType::Ticker) {
-                realtime::RawTickerUpdate ticker_update;
-                ticker_update.symbol = event.payload.symbol;
-                ticker_update.last_price = event.payload.last_price;
-                ticker_update.bid_price = event.payload.best_bid;
-                ticker_update.ask_price = event.payload.best_ask;
-                ticker_update.event_time = event.payload.exchange_timestamp_ms;
-                ticker_update.stream = event.payload.symbol;
-                market_data_cache->update_ticker(ticker_update);
+                market_data_cache->update_ticker(
+                    realtime::MarketDataAdapter::to_raw_ticker_update(event.payload)
+                );
             }
         });
 
@@ -499,15 +495,9 @@ int main() {
         client.set_message_handler([&](const string& raw_message) {
             auto event = parser.parse(raw_message);
             if (event.type == realtime::BinanceUpdateType::TICKER) {
-                events::MarketDataUpdate market_update{};
-                market_update.venue = "binance";
-                market_update.symbol = event.ticker.symbol;
-                market_update.update_type = events::MarketDataUpdateType::Ticker;
-                market_update.exchange_timestamp_ms = event.ticker.event_time;
-                market_update.last_price = event.ticker.last_price;
-                market_update.best_bid = event.ticker.bid_price;
-                market_update.best_ask = event.ticker.ask_price;
-                market_data_publisher.publish(market_update);
+                market_data_publisher.publish(
+                    realtime::MarketDataAdapter::to_market_data_update(event.ticker)
+                );
 
                 {
                     lock_guard<mutex> lock(mtx);
