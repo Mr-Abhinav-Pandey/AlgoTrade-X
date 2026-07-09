@@ -431,6 +431,50 @@ void run_live_scan(int cycle, const MarketSnapshot& snap) {
 }
 
 
+#ifdef BUILD_WITH_BOOST_BEAST
+static events::EventBus::Subscription subscribe_cache(
+    events::EventBus& event_bus,
+    realtime::IMarketDataCache& cache
+) {
+    return event_bus.subscribe<events::MarketDataEvent>([&cache](const events::MarketDataEvent& event) {
+        if (event.payload.update_type == events::MarketDataUpdateType::Ticker) {
+            cache.update_ticker(
+                realtime::MarketDataAdapter::to_raw_ticker_update(event.payload)
+            );
+        }
+    });
+}
+
+static void register_message_handler(
+    realtime::IWebSocketClient& client,
+    realtime::BinanceStreamParser& parser,
+    events::MarketDataPublisher& publisher,
+    std::mutex& mtx,
+    std::condition_variable& cv,
+    int& message_count
+) {
+    client.set_message_handler([&parser, &publisher, &mtx, &cv, &message_count](const string& raw_message) {
+        auto event = parser.parse(raw_message);
+        if (event.type == realtime::BinanceUpdateType::TICKER) {
+            publisher.publish(
+                realtime::MarketDataAdapter::to_market_data_update(event.ticker)
+            );
+
+            {
+                lock_guard<mutex> lock(mtx);
+                ++message_count;
+            }
+            cv.notify_one();
+        } else if (event.type == realtime::BinanceUpdateType::SUBSCRIPTION_RESPONSE) {
+            cout << "[WS] subscription response: " << event.debug_message << "\n";
+        } else if (event.type == realtime::BinanceUpdateType::UNKNOWN) {
+            cout << "[WS] unknown message: " << event.debug_message << "\n";
+        }
+    });
+}
+#endif
+
+
 int main() {
     variantforge_main();
 
@@ -470,13 +514,7 @@ int main() {
         auto market_data_cache = make_unique<realtime::MarketDataCache>();
         market_data_cache->configure(realtime::MarketDataCacheConfig{});
 
-        auto subscription = event_bus.subscribe<events::MarketDataEvent>([&](const events::MarketDataEvent& event) {
-            if (event.payload.update_type == events::MarketDataUpdateType::Ticker) {
-                market_data_cache->update_ticker(
-                    realtime::MarketDataAdapter::to_raw_ticker_update(event.payload)
-                );
-            }
-        });
+        events::EventBus::Subscription subscription = subscribe_cache(event_bus, *market_data_cache);
 
         realtime::WebSocketClientConfig ws_config;
         ws_config.uri = "wss://stream.binance.com:9443/ws";
@@ -492,24 +530,7 @@ int main() {
         };
 
         client.configure(ws_config);
-        client.set_message_handler([&](const string& raw_message) {
-            auto event = parser.parse(raw_message);
-            if (event.type == realtime::BinanceUpdateType::TICKER) {
-                market_data_publisher.publish(
-                    realtime::MarketDataAdapter::to_market_data_update(event.ticker)
-                );
-
-                {
-                    lock_guard<mutex> lock(mtx);
-                    ++message_count;
-                }
-                cv.notify_one();
-            } else if (event.type == realtime::BinanceUpdateType::SUBSCRIPTION_RESPONSE) {
-                cout << "[WS] subscription response: " << event.debug_message << "\n";
-            } else if (event.type == realtime::BinanceUpdateType::UNKNOWN) {
-                cout << "[WS] unknown message: " << event.debug_message << "\n";
-            }
-        });
+        register_message_handler(client, parser, market_data_publisher, mtx, cv, message_count);
 
         try {
             client.connect();
